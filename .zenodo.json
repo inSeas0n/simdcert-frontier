@@ -1,0 +1,37 @@
+{
+  "title": "SIMDCert: Proof-Carrying Cross-ISA SIMD Translation, Zen 5 GFNI / Fixsliced Crypto MIR & MLIR CPU Nano-Kernel Certifier",
+  "version": "1.0.0",
+  "upload_type": "software",
+  "license": "MIT",
+  "publication_date": "2026-12-16",
+  "description": "SIMDCert is a proof-carrying cross-ISA SIMD translation, Zen 5 GFNI / Fixsliced AES-128 MIR, and MLIR CPU nano-kernel certifier combining a 6-module Pure-Init Lean 4.37.0 proof tower, Z3 QF_BV/QF_FP/QF_LIA verification and CEGIS synthesis, a zero-dependency C++20 AVX-512F+GFNI+VBMI hardware engine, and an executable ParamVecIR/MIR interpreter for 4-way semantic-fidelity refinement. Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio.",
+  "creators": [
+    {
+      "name": "Endres, Jordan D.",
+      "orcid": "0009-0007-1081-324X"
+    }
+  ],
+  "keywords": [
+    "SIMD",
+    "AVX-512",
+    "GFNI",
+    "Lean 4",
+    "Z3",
+    "Fixsliced AES-128",
+    "MLIR",
+    "Constant-Time Cryptography",
+    "Formal Verification"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/inSeas0n/simdcert-frontier",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://jordanendres.com",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}

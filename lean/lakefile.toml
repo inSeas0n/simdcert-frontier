@@ -1,0 +1,12 @@
+name = "simdcert"
+version = "1.0.0"
+defaultTargets = ["SIMDCert"]
+
+[leanOptions]
+warningAsError = true
+warn.sorry = true
+linter.unusedSimpArgs = true
+linter.unusedVariables = true
+
+[[lean_lib]]
+name = "SIMDCert"

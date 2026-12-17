@@ -1,0 +1,70 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "simdcert"
+version = "1.0.0"
+description = "Proof-Carrying Cross-ISA SIMD Translation, Zen 5 GFNI / Fixsliced Crypto MIR & MLIR CPU Nano-Kernel Certifier"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [
+    { name = "Jordan D. Endres", email = "jdendres93@gmail.com" },
+]
+keywords = [
+    "simd",
+    "avx-512",
+    "gfni",
+    "lean4",
+    "z3",
+    "formal-verification",
+    "aes-128",
+    "fixslicing",
+    "mlir",
+    "constant-time",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Security :: Cryptography",
+]
+dependencies = [
+    "z3-solver>=4.13.0",
+]
+
+[project.urls]
+Homepage = "https://jordanendres.com"
+Repository = "https://github.com/inSeas0n/simdcert-frontier"
+
+[project.scripts]
+simdcert = "simdcert.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+    "ty>=0.0.1a0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/simdcert"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = ["-ra"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "proofs", "bench"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "W"]
+
+[tool.ty.environment]
+python-version = "3.12"

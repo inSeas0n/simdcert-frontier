@@ -1,0 +1,26 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Lean 4 build artifacts
+lean/.lake/
+
+# Native build binaries
+artifacts/build/
+*.obj
+*.exp
+*.lib
+*.pdb
+*.dll
+*.so
+*.exe
+
+# Scratch / temporary emitted lean certs
+out/
+.tmp/
