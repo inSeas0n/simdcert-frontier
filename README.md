@@ -15,6 +15,7 @@
 **Proof-Carrying Cross-ISA SIMD Translation, Zen 5 GFNI / Fixsliced Crypto MIR & MLIR CPU Nano-Kernel Certifier**
 
 [![CI](https://github.com/inSeas0n/simdcert-frontier/actions/workflows/ci.yml/badge.svg)](https://github.com/inSeas0n/simdcert-frontier/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25315668.svg)](https://doi.org/10.5281/zenodo.25315668)
 [![Lean 4.37.0](https://img.shields.io/badge/Lean-4.37.0_Pure--Init-blue)](lean/lean-toolchain)
 [![Z3](https://img.shields.io/badge/Z3-23%2F23_Verified-brightgreen)](proofs/symbolic/verify_simdcert_z3.py)
 [![License](https://img.shields.io/badge/License-MIT_%2F_CC0--1.0-lightgrey)](LICENSE)

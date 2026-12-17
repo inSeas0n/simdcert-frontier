@@ -2,6 +2,14 @@ cff-version: 1.2.0
 message: "If you use SIMDCert, its Pure-Init Lean 4.37.0 proof tower, or its verification artifacts, please cite this software."
 title: "SIMDCert: Proof-Carrying Cross-ISA SIMD Translation, Zen 5 GFNI / Fixsliced Crypto MIR & MLIR CPU Nano-Kernel Certifier"
 version: "1.0.0"
+doi: "10.5281/zenodo.25315668"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25315668"
+    description: "Zenodo archival release v1.0.0"
+  - type: doi
+    value: "10.5281/zenodo.25315667"
+    description: "Zenodo concept DOI (all versions)"
 date-released: "2026-12-16"
 type: software
 license:
