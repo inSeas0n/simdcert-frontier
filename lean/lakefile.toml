@@ -1,6 +1,6 @@
 name = "simdcert"
 version = "1.0.0"
-defaultTargets = ["SIMDCert"]
+defaultTargets = ["SIMDCert", "Challenge"]
 
 [leanOptions]
 warningAsError = true
@@ -10,3 +10,6 @@ linter.unusedVariables = true
 
 [[lean_lib]]
 name = "SIMDCert"
+
+[[lean_lib]]
+name = "Challenge"
