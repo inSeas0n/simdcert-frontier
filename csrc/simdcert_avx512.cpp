@@ -6,7 +6,12 @@
 #define SIMDCERT_BUILDING_DLL
 #include "simdcert_avx512.h"
 
-#include <immintrin.h>
+#if defined(_MSC_VER) || (defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__GFNI__))
+#  define SIMDCERT_HAS_AVX512_GFNI 1
+#  include <immintrin.h>
+#else
+#  define SIMDCERT_HAS_AVX512_GFNI 0
+#endif
 #ifdef _MSC_VER
 #  include <intrin.h>
 #endif
@@ -50,12 +55,17 @@ static uint32_t detect_cpuid_features() noexcept {
     if (cpu_info[2] & (1 << 9))  flags |= SC_FEAT_VAES;
     return flags;
 #else
+#  if SIMDCERT_HAS_AVX512_GFNI
     return SC_FEAT_AVX512F | SC_FEAT_AVX512BW | SC_FEAT_AVX512VL | SC_FEAT_GFNI;
+#  else
+    return 0u;
+#  endif
 #endif
 }
 
 static const uint32_t g_cached_features = detect_cpuid_features();
 
+#if SIMDCERT_HAS_AVX512_GFNI
 /* Constant-time xtime on 16 bytes in XMM (GF(2^8) / 0x11B). */
 static inline __m128i aes_xtime_128(__m128i x) noexcept {
     const __m128i shifted = _mm_add_epi8(x, x);
@@ -125,6 +135,110 @@ static void aes128_expand_key_gfni(const uint8_t key[16], __m128i rk[11]) noexce
         rk[round + 1] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cur));
     }
 }
+#else
+/* Portable bit-exact C++20 scalar equivalents when compiled without AVX-512F + GFNI. */
+static inline int16_t scalar_sat_i32_to_i16(int32_t v) noexcept {
+    if (v < -32768) return static_cast<int16_t>(-32768);
+    if (v > 32767) return static_cast<int16_t>(32767);
+    return static_cast<int16_t>(v);
+}
+
+static inline uint8_t scalar_gf256_xtime(uint8_t a) noexcept {
+    const uint8_t s = static_cast<uint8_t>(a << 1);
+    return (a & 0x80u) ? static_cast<uint8_t>(s ^ 0x1Bu) : s;
+}
+
+static inline uint8_t scalar_gf256_mul(uint8_t a, uint8_t b) noexcept {
+    uint8_t acc = 0u;
+    for (int i = 0; i < 8; ++i) {
+        if (b & 1u) acc ^= a;
+        a = scalar_gf256_xtime(a);
+        b >>= 1;
+    }
+    return acc;
+}
+
+static inline uint8_t scalar_gf256_inv(uint8_t a) noexcept {
+    if (a == 0u) return 0u;
+    uint8_t acc = 1u;
+    uint8_t base = a;
+    uint8_t exp = 254u;
+    while (exp > 0u) {
+        if (exp & 1u) acc = scalar_gf256_mul(acc, base);
+        base = scalar_gf256_mul(base, base);
+        exp >>= 1;
+    }
+    return acc;
+}
+
+static inline uint8_t scalar_parity8(uint8_t v) noexcept {
+    v ^= static_cast<uint8_t>(v >> 4);
+    v ^= static_cast<uint8_t>(v >> 2);
+    v ^= static_cast<uint8_t>(v >> 1);
+    return static_cast<uint8_t>(v & 1u);
+}
+
+static inline uint8_t scalar_gf2p8_affine_byte(uint8_t x, uint64_t mat, uint8_t imm8) noexcept {
+    uint8_t out = 0u;
+    for (int r = 0; r < 8; ++r) {
+        const uint8_t row_r = static_cast<uint8_t>((mat >> (8 * r)) & 0xFFu);
+        const int bit_pos = 7 - r;
+        const uint8_t bit_val = static_cast<uint8_t>(scalar_parity8(static_cast<uint8_t>(x & row_r)) ^ ((imm8 >> bit_pos) & 1u));
+        out |= static_cast<uint8_t>(bit_val << bit_pos);
+    }
+    return out;
+}
+
+static inline uint8_t scalar_gf2p8_affineinv_byte(uint8_t x, uint64_t mat, uint8_t imm8) noexcept {
+    return scalar_gf2p8_affine_byte(scalar_gf256_inv(x), mat, imm8);
+}
+
+static void scalar_aes128_expand_key(const uint8_t key[16], uint8_t rk[11][16]) noexcept {
+    static constexpr uint8_t kRcon[10] = {
+        0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36
+    };
+    uint8_t cur[16];
+    std::memcpy(cur, key, 16);
+    std::memcpy(rk[0], cur, 16);
+    for (int round = 0; round < 10; ++round) {
+        uint8_t t[4] = {
+            static_cast<uint8_t>(scalar_gf2p8_affineinv_byte(cur[13], SC_AES_MAT_ZEN5, 0x63u) ^ kRcon[round]),
+            scalar_gf2p8_affineinv_byte(cur[14], SC_AES_MAT_ZEN5, 0x63u),
+            scalar_gf2p8_affineinv_byte(cur[15], SC_AES_MAT_ZEN5, 0x63u),
+            scalar_gf2p8_affineinv_byte(cur[12], SC_AES_MAT_ZEN5, 0x63u)
+        };
+        for (int b = 0; b < 4; ++b) cur[b] ^= t[b];
+        for (int b = 4; b < 16; ++b) cur[b] ^= cur[b - 4];
+        std::memcpy(rk[round + 1], cur, 16);
+    }
+}
+
+static void scalar_aes128_encrypt_block(const uint8_t pt[16], const uint8_t rk[11][16], uint8_t ct[16]) noexcept {
+    static constexpr int kShiftRows[16] = {
+        0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11
+    };
+    uint8_t st[16];
+    for (int i = 0; i < 16; ++i) st[i] = static_cast<uint8_t>(pt[i] ^ rk[0][i]);
+    for (int round = 1; round <= 10; ++round) {
+        uint8_t sb[16];
+        for (int i = 0; i < 16; ++i) sb[i] = scalar_gf2p8_affineinv_byte(st[i], SC_AES_MAT_ZEN5, 0x63u);
+        uint8_t sr[16];
+        for (int i = 0; i < 16; ++i) sr[i] = sb[kShiftRows[i]];
+        if (round < 10) {
+            for (int c = 0; c < 4; ++c) {
+                const uint8_t s0 = sr[4 * c + 0], s1 = sr[4 * c + 1], s2 = sr[4 * c + 2], s3 = sr[4 * c + 3];
+                st[4 * c + 0] = static_cast<uint8_t>(scalar_gf256_xtime(static_cast<uint8_t>(s0 ^ s1)) ^ s1 ^ s2 ^ s3 ^ rk[round][4 * c + 0]);
+                st[4 * c + 1] = static_cast<uint8_t>(scalar_gf256_xtime(static_cast<uint8_t>(s1 ^ s2)) ^ s2 ^ s3 ^ s0 ^ rk[round][4 * c + 1]);
+                st[4 * c + 2] = static_cast<uint8_t>(scalar_gf256_xtime(static_cast<uint8_t>(s2 ^ s3)) ^ s3 ^ s0 ^ s1 ^ rk[round][4 * c + 2]);
+                st[4 * c + 3] = static_cast<uint8_t>(scalar_gf256_xtime(static_cast<uint8_t>(s3 ^ s0)) ^ s0 ^ s1 ^ s2 ^ rk[round][4 * c + 3]);
+            }
+        } else {
+            for (int i = 0; i < 16; ++i) st[i] = static_cast<uint8_t>(sr[i] ^ rk[10][i]);
+        }
+    }
+    std::memcpy(ct, st, 16);
+}
+#endif
 
 static inline uint32_t rotr32(uint32_t x, uint32_t n) noexcept {
     return (x >> n) | (x << (32u - n));
@@ -190,6 +304,7 @@ SIMDCERT_API int32_t sc_vla_stripmine_reduce_i32_avx512(
     if (out_sum == nullptr || (n > 0 && data == nullptr)) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     if ((g_cached_features & SC_FEAT_AVX512F) == 0u) {
         return -2;
     }
@@ -212,6 +327,13 @@ SIMDCERT_API int32_t sc_vla_stripmine_reduce_i32_avx512(
     }
     const __m512i acc = _mm512_add_epi64(acc_lo, acc_hi);
     *out_sum = static_cast<int64_t>(_mm512_reduce_add_epi64(acc));
+#else
+    int64_t acc = 0;
+    for (size_t idx = 0; idx < n; ++idx) {
+        acc += static_cast<int64_t>(data[idx]);
+    }
+    *out_sum = acc;
+#endif
     return 0;
 }
 
@@ -220,6 +342,7 @@ SIMDCERT_API int32_t sc_sat_narrow_i32_i16_avx2(
     if (a == nullptr || b == nullptr || out == nullptr) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     const __m256i va = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a));
     const __m256i vb = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b));
     __m256i packed = _mm256_packs_epi32(va, vb);
@@ -227,6 +350,23 @@ SIMDCERT_API int32_t sc_sat_narrow_i32_i16_avx2(
         packed = _mm256_permute4x64_epi64(packed, 0xD8);
     }
     _mm256_storeu_si256(reinterpret_cast<__m256i*>(out), packed);
+#else
+    int16_t raw[16];
+    for (int i = 0; i < 4; ++i) {
+        raw[0 + i] = scalar_sat_i32_to_i16(a[0 + i]);
+        raw[4 + i] = scalar_sat_i32_to_i16(b[0 + i]);
+        raw[8 + i] = scalar_sat_i32_to_i16(a[4 + i]);
+        raw[12 + i] = scalar_sat_i32_to_i16(b[4 + i]);
+    }
+    if (apply_fixup == 0) {
+        std::memcpy(out, raw, sizeof(raw));
+    } else {
+        static constexpr int kPerm[4] = {0, 2, 1, 3};
+        for (int i = 0; i < 16; ++i) {
+            out[i] = raw[4 * kPerm[i / 4] + (i % 4)];
+        }
+    }
+#endif
     return 0;
 }
 
@@ -235,6 +375,7 @@ SIMDCERT_API int32_t sc_sat_narrow_i32_i16_avx512(
     if (a == nullptr || b == nullptr || out == nullptr) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     if ((g_cached_features & (SC_FEAT_AVX512F | SC_FEAT_AVX512BW)) != (SC_FEAT_AVX512F | SC_FEAT_AVX512BW)) {
         return -2;
     }
@@ -246,6 +387,23 @@ SIMDCERT_API int32_t sc_sat_narrow_i32_i16_avx512(
         packed = _mm512_permutexvar_epi64(perm, packed);
     }
     _mm512_storeu_si512(reinterpret_cast<void*>(out), packed);
+#else
+    int16_t raw[32];
+    for (int lane = 0; lane < 4; ++lane) {
+        for (int i = 0; i < 4; ++i) {
+            raw[8 * lane + i] = scalar_sat_i32_to_i16(a[4 * lane + i]);
+            raw[8 * lane + 4 + i] = scalar_sat_i32_to_i16(b[4 * lane + i]);
+        }
+    }
+    if (apply_fixup == 0) {
+        std::memcpy(out, raw, sizeof(raw));
+    } else {
+        static constexpr int kPerm[8] = {0, 2, 4, 6, 1, 3, 5, 7};
+        for (int i = 0; i < 32; ++i) {
+            out[i] = raw[4 * kPerm[i / 4] + (i % 4)];
+        }
+    }
+#endif
     return 0;
 }
 
@@ -254,6 +412,7 @@ SIMDCERT_API int32_t sc_gfni_affine_batch_64x(
     if (n > 0 && (in_buf == nullptr || out_buf == nullptr)) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     const uint32_t need = SC_FEAT_AVX512F | SC_FEAT_AVX512BW | SC_FEAT_GFNI;
     if ((g_cached_features & need) != need) {
         return -2;
@@ -280,6 +439,11 @@ SIMDCERT_API int32_t sc_gfni_affine_batch_64x(
         _mm512_mask_storeu_epi8(out_buf + idx, mask, vy);
         idx += step;
     }
+#else
+    for (size_t idx = 0; idx < n; ++idx) {
+        out_buf[idx] = scalar_gf2p8_affine_byte(in_buf[idx], mat, imm8);
+    }
+#endif
     return 0;
 }
 
@@ -288,6 +452,7 @@ SIMDCERT_API int32_t sc_gfni_aes_sbox_64x(
     if (n > 0 && (in_buf == nullptr || out_buf == nullptr)) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     const uint32_t need = SC_FEAT_AVX512F | SC_FEAT_AVX512BW | SC_FEAT_GFNI;
     if ((g_cached_features & need) != need) {
         return -2;
@@ -313,6 +478,11 @@ SIMDCERT_API int32_t sc_gfni_aes_sbox_64x(
         _mm512_mask_storeu_epi8(out_buf + idx, mask, vy);
         idx += step;
     }
+#else
+    for (size_t idx = 0; idx < n; ++idx) {
+        out_buf[idx] = scalar_gf2p8_affineinv_byte(in_buf[idx], mat, imm8);
+    }
+#endif
     return 0;
 }
 
@@ -321,6 +491,7 @@ SIMDCERT_API int32_t sc_gfni_aes128_encrypt_block(
     if (pt == nullptr || key == nullptr || ct == nullptr) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     const uint32_t need = SC_FEAT_AVX512VL | SC_FEAT_GFNI;
     if ((g_cached_features & need) != need) {
         return -2;
@@ -344,6 +515,11 @@ SIMDCERT_API int32_t sc_gfni_aes128_encrypt_block(
     state = _mm_shuffle_epi8(state, sr);
     state = _mm_xor_si128(state, rk[10]);
     _mm_storeu_si128(reinterpret_cast<__m128i*>(ct), state);
+#else
+    uint8_t rk[11][16];
+    scalar_aes128_expand_key(key, rk);
+    scalar_aes128_encrypt_block(pt, rk, ct);
+#endif
     return 0;
 }
 
@@ -352,6 +528,7 @@ SIMDCERT_API int32_t sc_gfni_aes128_encrypt_ecb_batch(
     if (key == nullptr || (n_blocks > 0 && (pt == nullptr || ct == nullptr))) {
         return -1;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     const uint32_t need = SC_FEAT_AVX512F | SC_FEAT_AVX512BW | SC_FEAT_AVX512VL | SC_FEAT_GFNI;
     if ((g_cached_features & need) != need) {
         return -2;
@@ -397,6 +574,13 @@ SIMDCERT_API int32_t sc_gfni_aes128_encrypt_ecb_batch(
         st = _mm_xor_si128(st, rk128[10]);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(ct + 16 * b), st);
     }
+#else
+    uint8_t rk[11][16];
+    scalar_aes128_expand_key(key, rk);
+    for (size_t b = 0; b < n_blocks; ++b) {
+        scalar_aes128_encrypt_block(pt + 16 * b, rk, ct + 16 * b);
+    }
+#endif
     return 0;
 }
 
@@ -415,13 +599,16 @@ SIMDCERT_API int32_t sc_mlir_clamped_tile_gemm_f32_avx512(
     if (M > kMaxDim || N > kMaxDim || K > kMaxDim || lda > kMaxDim || ldb > kMaxDim || ldc > kMaxDim) {
         return -3;
     }
+#if SIMDCERT_HAS_AVX512_GFNI
     if ((g_cached_features & SC_FEAT_AVX512F) == 0u) {
         return -2;
     }
+#endif
     if (M == 0 || N == 0) {
         return 0;
     }
 
+#if SIMDCERT_HAS_AVX512_GFNI
     constexpr int64_t TM = 4;
     constexpr int64_t TN = 16;
 
@@ -451,6 +638,18 @@ SIMDCERT_API int32_t sc_mlir_clamped_tile_gemm_f32_avx512(
             }
         }
     }
+#else
+    for (int64_t i = 0; i < M; ++i) {
+        for (int64_t j = 0; j < N; ++j) {
+            float acc = 0.0f;
+            for (int64_t k = 0; k < K; ++k) {
+                const float prod = A[i * lda + k] * B[k * ldb + j];
+                acc = acc + prod;
+            }
+            C[i * ldc + j] = acc;
+        }
+    }
+#endif
     return 0;
 }
 

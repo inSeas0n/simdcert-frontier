@@ -1,6 +1,23 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
+    <img alt="simdcert-frontier — Verified Results Overview" src="assets/hero-light.svg" width="100%">
+  </picture>
+</p>
+
+<!-- fleet:constellation:start -->
+> **[@inSeas0n Research Constellation](https://github.com/inSeas0n)** · [Pillar II · Silicon & ML](https://jordanendres.com/systems) · `SIMD, CUDA & Search` · Related: [`lattice-simd`](https://github.com/inSeas0n/lattice-simd) · [`kernelguard-frontier`](https://github.com/inSeas0n/kernelguard-frontier) · [`codeccert-frontier`](https://github.com/inSeas0n/codeccert-frontier) · [Agent Index](llms.txt) · [Full Catalog](https://github.com/inSeas0n/inSeas0n/blob/main/docs/CATALOG.md)
+<!-- fleet:constellation:end -->
+
 # SIMDCert (`v1.0.0`)
 
 **Proof-Carrying Cross-ISA SIMD Translation, Zen 5 GFNI / Fixsliced Crypto MIR & MLIR CPU Nano-Kernel Certifier**
+
+[![CI](https://github.com/inSeas0n/simdcert-frontier/actions/workflows/ci.yml/badge.svg)](https://github.com/inSeas0n/simdcert-frontier/actions/workflows/ci.yml)
+[![Lean 4.37.0](https://img.shields.io/badge/Lean-4.37.0_Pure--Init-blue)](lean/lean-toolchain)
+[![Z3](https://img.shields.io/badge/Z3-23%2F23_Verified-brightgreen)](proofs/symbolic/verify_simdcert_z3.py)
+[![License](https://img.shields.io/badge/License-MIT_%2F_CC0--1.0-lightgrey)](LICENSE)
 
 SIMDCert is a zero-GPU, proof-carrying verification and synthesis stack for SIMD kernels across **RISC-V RVV / Arm SVE / Arm Neon**, **x86-64 AVX2 & AVX-512F + GFNI + VBMI**, **constant-time Fixsliced AES-128 MIR**, **MLIR CPU register-tiled nano-kernels**, and **WebAssembly SIMD128**.
 
