@@ -1,0 +1,368 @@
+% SPDX-License-Identifier: CC-BY-4.0
+\documentclass[9pt,letterpaper]{article}
+\usepackage[nature]{jdendres-report}
+\usepackage{tikz}
+
+\renewcommand{\topfraction}{0.90}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.75}
+
+\jdCategory{CROSS-ISA SIMD, HARDWARE GFNI CRYPTO \& LEAN 4 CERTIFICATION}
+\jdVersion{v1.0.0}
+\jdDate{December 16, 2026}
+\jdVerify{78 Pure-Init Lean~4.37.0 Thms $\cdot$ 0 Choice $\cdot$ 10 Neg.\ Controls}
+\jdLicense{MIT / CC0-1.0 / CC-BY-4.0}
+\jdMetric{38,610 MiB/s GFNI $\cdot$ 127,044$\times$ CT AES $\cdot$ 26/26 4-Way Parity}
+\jdRunningTitle{SIMDCert: Proof-Carrying Cross-ISA SIMD, Zen 5 GFNI \& MLIR Certifier}
+\jdRepo{https://github.com/inSeas0n/simdcert-frontier}{github.com/inSeas0n/simdcert-frontier}
+\jdDoi{https://doi.org/10.5281/zenodo.25315668}{10.5281/zenodo.25315668}
+\jdWeb{https://jordanendres.com}{jordanendres.com}
+\jdTitle{SIMDCert: Proof-Carrying Cross-ISA SIMD Translation, Zen~5 GFNI / Fixsliced Crypto MIR \& MLIR CPU Nano-Kernel Certifier}
+\jdSummary{High-throughput SIMD kernels spanning vector-length-agnostic (VLA) RISC-V RVV and Arm SVE/Neon, x86-64 AVX2/AVX-512F+GFNI+VBMI, constant-time Fixsliced cryptography, MLIR CPU register-tiled accelerators, and WebAssembly SIMD128 suffer five recurring soundness failures: unmasked VLA tail reads leak inactive-lane garbage (\texttt{BUG1}), 128-bit in-lane AVX2/AVX-512 saturating narrowing scrambles lanes without cross-lane fixup (\texttt{BUG2}), naive LSB-row-first GFNI packing silently passes \texttt{0x00}/\texttt{0xFF} while corrupting interior AES bytes (\texttt{BUG3}), unclamped MLIR register tiles trigger out-of-bounds writes or silent \texttt{FP32} $\pm 2^{24}$ binade reassociation drift (\texttt{BUG4a}/\texttt{BUG4b}), and table-indexed S-boxes leak secret cache lines (\texttt{BUG5}). Here we present \textbf{SIMDCert} (\texttt{v1.0.0}), a strictly CPU-only (\texttt{0~B} GPU) proof-carrying verification and synthesis stack unifying five soundness laws (\texttt{SC1}--\texttt{SC5}) inside a six-module Pure-\texttt{Init} Lean~4.37.0 tower (\texttt{78} audited theorems, \texttt{0}~\texttt{Classical.choice}, \texttt{0}~Mathlib, \texttt{0}~\texttt{sorryAx}, \texttt{0}~\texttt{native\_decide}, \texttt{0}~\texttt{Lean.ofReduceBool}, \texttt{10/10} failing kernel negative controls) paired with \texttt{23/23} Z3~5.5.0 symbolic checks across \texttt{QF\_LIA}, \texttt{QF\_BV}, and IEEE-754 \texttt{z3.FPSort(8, 24)} \texttt{QF\_FP}, a zero-dependency C++20/\texttt{AVX-512F+\allowbreak GFNI+\allowbreak VBMI} DLL, exact \texttt{GF(2)}/CEGIS synthesizers, and an executable \texttt{ParamVecIR}/Fixsliced AES-128 interpreter. SIMDCert achieves \texttt{26/26} bit-exact 4-way semantic parity (\texttt{256/256} AES S-box bytes, SHA-256 \texttt{cf3faf31...4a067683}), certifies \texttt{24/24} XNNPack/SALTyRN and MLIR FP32 kernels, audits \texttt{2,613} live \texttt{lattice-simd} intrinsics and \texttt{hippo\_premise\_simd.wasm} (\texttt{872~B}, \texttt{20} SIMD128 ops) strictly read-only, reaches \texttt{38,610.04~MiB/s} (\texttt{54,453.9$\times$}) GFNI affine and \texttt{2,753.30~MiB/s} (\texttt{127,044.2$\times$}, \texttt{0} LUTs) constant-time ZMM AES-128 ECB on Zen~5 silicon, passes \texttt{2/2} FIPS-197 KATs, and blocks \texttt{12/12} red-team attacks.}
+
+\begin{document}
+\jdMakeTitle
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\naturefullwidth]{assets/fig1_simdcert_hybrid.pdf}
+  \jdcaptiontwo{Cross-ISA \texttt{ParamVecIR} architecture, Zen~5 \texttt{AVX-512F+GFNI} constant-time throughput, and Pure-Python speedups.}{\textbf{a}, Nano Banana~3 studio plate depicting translucent 512-bit vector ribbons threading an emerald-violet GFNI lattice prism, flowing into SIMDCert's three verified stages: parametric \texttt{ParamVecIR} + VLA strip-mining (\texttt{SC1}--\texttt{SC2}, \texttt{24/24} XNNPack/SALTyRN and MLIR FP32 tiles, \texttt{528$\times$} \texttt{maskz} reduction), Zen~5 \texttt{GFNI} + constant-time AES-128 (\texttt{SC3}/\texttt{SC5}, \texttt{37.7~GiB/s} \texttt{vgf2p8affineqb}, \texttt{2.69~GiB/s} zero-LUT CT AES-128 ECB, \texttt{2/2} FIPS-197 KATs), and the 6-module Pure-\texttt{Init} Lean~4.37.0 + Z3~5.5.0 proof tower (\texttt{78} constructive theorems, \texttt{0}~\texttt{Classical.choice}, \texttt{10/10} negative controls, \texttt{23/23} Z3 checks, \texttt{2,613} read-only audited intrinsics). \textbf{b}, Single-threaded AMD Ryzen~7 9800X3D (Zen~5 \texttt{AVX-512F+GFNI+VBMI}, \texttt{0~B} GPU) native throughput with \texttt{0} parity diffs: \texttt{VLA maskz} reduction (\texttt{46.1~GiB/s}), \texttt{GFNI affineqb} (\texttt{37.7~GiB/s} = \texttt{38,610.04~MiB/s}), clamped MLIR \texttt{FP32} GEMM (\texttt{33.4~GFLOPS}, \texttt{0~ULP}), and constant-time ZMM \texttt{AES-128 ECB} (\texttt{2.69~GiB/s} = \texttt{2,753.30~MiB/s}). \textbf{c}, Native speedup over Pure-Python reference ($\log_{10}\times$, \texttt{0} diffs): \texttt{127,044$\times$} CT AES-128 ECB, \texttt{54,454$\times$} GFNI affine, \texttt{7,928$\times$} MLIR FP32 GEMM, and \texttt{528$\times$} VLA \texttt{maskz} reduction.}
+  \label{fig:sc_hero}
+\end{figure*}
+
+% ============================================================================
+\section{Introduction: Cross-ISA SIMD, Hardware GFNI, and MLIR Verification Gaps}
+\label{sec:intro}
+% ============================================================================
+
+Modern numerical, cryptographic, and inference runtimes extract orders-of-magnitude CPU throughput from architecture-specific SIMD extensions---spanning vector-length-agnostic (VLA) RISC-V RVV and Arm SVE/Neon, x86-64 AVX2 and AVX-512F+GFNI+VBMI, register-tiled MLIR CPU accelerators, and WebAssembly SIMD128. Yet recent frontier systems expose three sharp verification gaps across cross-ISA translation, constant-time cryptography, and tiled tensor lowering:
+
+\begin{enumerate}
+  \item \textbf{Bounded Cross-ISA Translation \& In-Lane Narrowing Traps:} End-to-end translators such as \texttt{SALTyRN} \cite{chern2026saltyrn} lower Arm Neon XNNPack kernels to VLA RVV using bounded SMT equivalence over representative batch sizes, leaving unbounded parametric strip-mining over arbitrary $(N, VL_{\max} \ge 1)$ vulnerable to unmasked tail-lane garbage leaks (\texttt{BUG1}) and leaving AVX2/AVX-512 128-bit in-lane narrowing (\texttt{\_mm256\_\allowbreak packs\_\allowbreak epi32}, \texttt{\_mm512\_\allowbreak packs\_\allowbreak epi32}) vulnerable to silent lane scrambling whenever cross-lane fixup permutations are omitted (\texttt{BUG2}).
+  \item \textbf{Hardware GFNI Row-Packing Traps \& Constant-Time Extraction Gaps:} ACL2 verification of RustCrypto's 32-bit Fixsliced AES-128 \cite{mccarthy2026fixsliced,adomnicai2021fixslicing} closes MIR extraction trust via GL bit-blasting, yet emits no portable Lean~4 kernel proof, leaves x86-64 Zen~5 GFNI byte-affine hardware (\texttt{vgf2p8affineqb}/\texttt{vgf2p8affineinvqb}) exposed to MSB-vs.-LSB row-packing reversals that silently pass \texttt{0x00} and \texttt{0xFF} while corrupting interior bytes (\texttt{BUG3}), and does not mechanize hardware-level constant-time observation non-interference against secret-indexed T-box cache-line leaks (\texttt{BUG5}).
+  \item \textbf{Unverified MLIR CPU Register Tiles \& IEEE-754 \texttt{FP32} Binade Drift:} Lowering tiled DSLs to CPU matrix accelerators via MLIR nano-kernels \cite{golin2026mlir,lattner2021mlir} omits machine-checked proofs of clamped tail transfers and overflow-free \texttt{int64} strides (\texttt{BUG4a}) and risks silent \texttt{FP32} accuracy divergence when \texttt{fastmath<reassoc>} reassociates summands across the $\pm 2^{24}$ binade or mixes \texttt{RNE}/\texttt{RTN} rounding modes (\texttt{BUG4b}) \cite{ieee754}.
+\end{enumerate}
+
+Compounding all three hazards, specification-to-silicon translation drift places unvalidated formalizations at infinite semantic-fidelity cost ($\mathrm{SCI} = \infty$) \cite{hansen2026translation}. \textbf{SIMDCert} (\texttt{v1.0.0}) closes all five failure classes (\texttt{BUG1}--\texttt{BUG5}) and the extraction gap inside a single strictly CPU-only (\texttt{0~B} GPU) proof-carrying architecture (Fig.~\ref{fig:sc_hero} and Fig.~\ref{fig:sc_arch}):
+
+\begin{itemize}
+  \item \textbf{Six-Module Constructive Pure-\texttt{Init} Lean~4.37.0 Proof Tower \& Z3 Suite:} \texttt{78} audited theorems with \textbf{0~\texttt{Classical.choice}}, \texttt{0}~Mathlib, \texttt{0}~\texttt{sorryAx}, \texttt{0}~\texttt{native\_decide}, \texttt{0}~\texttt{Lean.ofReduceBool}, \texttt{0}~\texttt{bv\_decide}, and \texttt{0}~\texttt{grind}, paired with \texttt{10/10} failing Lean kernel negative controls (\texttt{rc=1}) and \texttt{23/23} Z3~5.5.0 symbolic checks across \texttt{QF\_LIA}, \texttt{QF\_BV}, and real IEEE-754 \texttt{z3.FPSort(8, 24)} \texttt{QF\_FP}.
+  \item \textbf{Zen~5 C++20/\texttt{AVX-512F+GFNI+VBMI} Native Engine, Synthesizers \& 4-Way Parity:} A zero-dependency 712-LOC C++20 DLL (\texttt{KERNEL32.dll} only) paired with an exact \texttt{GF(2)} GFNI matrix compiler, a Z3 CEGIS lane-fixup synthesizer, an executable \texttt{ParamVecIR}/Fixsliced AES-128 interpreter, and Lean-emitted golden vectors achieving \textbf{26/26} bit-exact 4-way parity (\texttt{256/256} AES S-box bytes, SHA-256 \texttt{cf3faf31...4a067683}).
+  \item \textbf{Three-Cohort Evaluation, Read-Only Constellation Audits \& Fail-Closed Red-Teaming:} Certifies \texttt{24/24} XNNPack/SALTyRN and MLIR FP32 kernels (Cohort~A), audits \texttt{2,613} live \texttt{lattice-simd} AVX-512/GFNI intrinsics (\texttt{H6} \texttt{64/64}, \texttt{G24} \texttt{4,096/4,096}) and \texttt{hippo\_premise\_simd.wasm} (\texttt{872~B}, \texttt{20} SIMD128 ops) strictly read-only alongside quiescent Zen~5 throughput up to \texttt{38,610.04~MiB/s} and \texttt{127,044.2$\times$} speedup (Cohort~B), verifies \texttt{2/2} FIPS-197 AES-128 KATs, and blocks \texttt{12/12} red-team attacks (Cohort~C).
+\end{itemize}
+
+\begin{figure*}[!tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=stealth, line width=0.8pt]
+  \node[draw=GRBorder, fill=GRMist, rounded corners=3pt, text width=2.90cm, align=center, inner sep=5.5pt] (inp) at (0, 0)
+    {\sffamily\footnotesize\bfseries Cross-ISA Inputs\\[-1pt]\scriptsize RVV / Neon / AVX2 / ZMM\\[-1pt]\scriptsize MLIR Tiles $\cdot$ C++ $\cdot$ WASM};
+
+  \node[draw=GRBlue, fill=GRBlueSoft, rounded corners=3pt, text width=3.45cm, align=center, inner sep=5.5pt] (ir) at (4.10, 0)
+    {\sffamily\footnotesize\bfseries ParamVecIR \& Synthesizers\\[-1pt]\scriptsize VLA \texttt{maskz}/\texttt{tu} (\texttt{SC1})\\[-1pt]\scriptsize Z3 CEGIS \texttt{vpermq} (\texttt{SC2})\\[-1pt]\scriptsize \texttt{GF(2)} GFNI Compiler (\texttt{SC3})};
+
+  \node[draw=GRGreen, fill=white, rounded corners=3pt, text width=4.05cm, align=center, inner sep=6pt] (dll) at (8.85, 0)
+    {\sffamily\footnotesize\bfseries Zen~5 AVX-512F+GFNI Core\\[-1pt]\scriptsize \texttt{affineqb}: \texttt{38,610~MiB/s} (\texttt{54,454$\times$})\\[-1pt]\scriptsize CT ZMM AES: \texttt{2,753~MiB/s} (\texttt{0} LUTs)\\[-1pt]\scriptsize Clamped GEMM: \texttt{33.39~GF/s} (\texttt{0~ULP})};
+
+  \node[draw=AGVioletInk, fill=AGVioletSoft, rounded corners=3pt, text width=3.25cm, align=center, inner sep=5pt] (cert) at (13.50, 0.85)
+    {\sffamily\footnotesize\bfseries\color{AGVioletInk} Machine-Emitted Certs\\[-1pt]\scriptsize\color{GRBody} Standalone Lean~4.37.0 Proofs\\[-1pt]\scriptsize\color{GRBody} Canonical FIPS-180-4 SHA-256};
+
+  \node[draw=GRGreen, fill=GRMist, rounded corners=3pt, text width=3.25cm, align=center, inner sep=5pt] (par) at (13.50, -0.85)
+    {\sffamily\footnotesize\bfseries\color{GRGreen} 4-Way Parity \& Audits\\[-1pt]\scriptsize\color{GRBody} 26/26 Vectors $\cdot$ 256/256 S-Box\\[-1pt]\scriptsize\color{GRBody} 2,613 Intrinsics $\cdot$ 872~B WASM};
+
+  \node[draw=GRBlue, fill=GRMist, rounded corners=3pt, text width=4.65cm, align=center, inner sep=5pt] (lean) at (5.05, -2.35)
+    {\sffamily\footnotesize\bfseries 6-Module Pure-\texttt{Init} Lean~4.37.0 \& Z3\\[-1pt]\scriptsize 78 Constructive Thms (\texttt{0} Choice) $\cdot$ 10/10 Neg.\ \texttt{rc=1}\\[-1pt]\scriptsize 23/23 Z3~5.5.0 (\texttt{QF\_LIA}/\texttt{QF\_BV}/\texttt{QF\_FP}) $\cdot$ 0 Mathlib};
+
+  \node[draw=AGGoldInk, fill=AGGoldSoft, rounded corners=3pt, text width=4.15cm, align=center, inner sep=5pt] (rt) at (10.95, -2.35)
+    {\sffamily\footnotesize\bfseries\color{AGGoldInk} Fail-Closed Gates \& Red-Team\\[-1pt]\scriptsize\color{GRBody} 12/12 Attacks Blocked (\texttt{ATK-01}--\texttt{ATK-12})\\[-1pt]\scriptsize\color{GRBody} 2/2 FIPS-197 KATs $\cdot$ 0 Sibling Writes};
+
+  \draw[->, color=GRInk] (inp.east) -- (ir.west);
+  \draw[->, color=GRInk] (ir.east) -- (dll.west);
+  \draw[->, color=AGVioletInk] (dll.east) -- (11.35, 0) -- (11.35, 0.85) -- (cert.west);
+  \draw[->, color=GRGreen] (dll.east) -- (11.35, 0) -- (11.35, -0.85) -- (par.west);
+  \draw[->, dashed, color=GRBlue] (lean.north) -- (5.05, -1.35) -- (7.85, -1.35) -- (7.85, -0.95);
+  \draw[->, dashed, color=GRBlue] (lean.north west) -- (4.10, -1.02);
+  \draw[<->, dashed, color=AGGoldInk] (rt.north) -- (10.95, -1.35) -- (9.70, -1.35) -- (9.70, -0.95);
+\end{tikzpicture}}
+\caption{End-to-end architecture of \textbf{SIMDCert} (\texttt{v1.0.0}, strictly \texttt{0~B} GPU). Cross-ISA SIMD kernels, MLIR register tiles, and WebAssembly SIMD128 binaries enter \texttt{ParamVecIR}, \texttt{GF(2)}/CEGIS synthesizers, and the zero-dependency Zen~5 C++20/\texttt{AVX-512F+GFNI+VBMI} native core, cross-checked against a 6-module constructive Pure-\texttt{Init} Lean~4.37.0 proof tower, Z3~5.5.0 symbolic suite, and executable Fixsliced AES-128 / MIR interpreter.}
+\label{fig:sc_arch}
+\end{figure*}
+
+% ============================================================================
+\section{Formal Theory: Six-Module Pure-Init Lean 4.37.0 Proof Tower}
+\label{sec:theory}
+% ============================================================================
+
+SIMDCert's six Pure-\texttt{Init} Lean~4.37.0 modules compile strictly with \texttt{-D warningAsError=true -D warn.sorry=true} and zero Mathlib dependencies \cite{demoura2021lean4}. Auditing every theorem through \texttt{lean/\allowbreak VerifyAxioms.lean} confirms \textbf{78/78} theorems with \textbf{0~\texttt{Classical.choice}}, \texttt{0}~\texttt{sorryAx}, \texttt{0}~\texttt{native\_\allowbreak decide}, \texttt{0}~\texttt{Lean.ofReduceBool}, \texttt{0}~\texttt{bv\_\allowbreak decide}, and \texttt{0}~\texttt{grind} (Table~\ref{tab:sc_lean}). Ten adversarial proof files (\texttt{lean/neg/\allowbreak neg\_01..neg\_10.lean}) fail genuine Lean kernel elaboration (\texttt{rc=1}), and \texttt{proofs/\allowbreak symbolic/\allowbreak verify\_\allowbreak simdcert\_\allowbreak z3.py} passes \textbf{23/23} Z3~5.5.0 checks (\texttt{6}~\texttt{QF\_LIA}, \texttt{14}~\texttt{QF\_BV}, \texttt{3}~\texttt{QF\_FP}) pairing anti-vacuity \texttt{SAT} witnesses with universal \texttt{UNSAT} refutations \cite{demoura2008z3}.
+
+\subsection{SC1--SC2: Parametric VLA Strip-Mining \& Cross-ISA Saturating Narrow}
+
+Modules~1--3 (\texttt{ParamVecIR.lean}, \texttt{8} theorems; \texttt{VLAStrip\allowbreak Mine\allowbreak Soundness.lean}, \texttt{13} theorems; \texttt{LanePerm\allowbreak And\allowbreak Saturating.lean}, \texttt{11} theorems) define the constructive core IR (including algebraic security-lattice join laws and non-vacuity inhabitation witnesses \texttt{exists\_\allowbreak valid\_\allowbreak stripmine}, \texttt{exists\_\allowbreak valid\_\allowbreak gfni\_\allowbreak aes}, \texttt{exists\_\allowbreak valid\_\allowbreak tile}, \texttt{exists\_\allowbreak param\_\allowbreak kernel\_\allowbreak witness}) and prove universal VLA strip-mining and cross-ISA narrowing equivalence:
+
+\begin{theorem}[{Parametric VLA Strip-Mining \& Saturating Narrow Fixup (\texttt{SC1}--\texttt{SC2}); Modules~1--3}]
+Let $N \in \mathbb{N}$, $VL_{\max} \ge 1$, $\mathrm{stepVl}(\mathrm{rem}, VL_{\max}) = \min(\mathrm{rem}, VL_{\max})$, and $\mathrm{sat}_{32 \to 16}(x) = \min(\max(x, -32768), 32767)$.
+\begin{enumerate}
+  \item \emph{Universal Termination, Bounds \& Masked Equivalence (\texttt{stripMine\_\allowbreak terminates}, \texttt{stripMine\_\allowbreak in\_\allowbreak bounds}, \texttt{tailUndisturbed\_\allowbreak preserves\_\allowbreak inactive}, \texttt{stripMineReduce\_\allowbreak eq\_\allowbreak scalarSum}):} Whenever $\mathrm{rem} > 0$ and $VL_{\max} \ge 1$, each strip-mine step strictly decreases $\mathrm{rem}$, preserves $\mathrm{pos} + \mathrm{rem} = N$ with $\mathrm{pos}' \le N$, leaves inactive lanes untouched under \texttt{tail\_undisturbed}, and under \texttt{maskz} zero-merge computes the exact scalar fold over \texttt{vals[0..N)}. Unmasked tail reduction is constructively refuted at $N = 1, VL = 16$ (\texttt{bug1\_\allowbreak unmasked\_\allowbreak tail\_\allowbreak refutation}).
+  \item \emph{Signed Saturating Narrow \& Cross-Lane Fixup (\texttt{satNarrowI32ToI16\_\allowbreak bounds}, \texttt{idempotent}, \texttt{monotone}, \texttt{avx2\_\allowbreak packs\_\allowbreak vpermq\_\allowbreak 0xD8\_\allowbreak eq\_\allowbreak neon\_\allowbreak vqmovn}, \texttt{avx512\_\allowbreak packs\_\allowbreak permutexvar\_\allowbreak eq\_\allowbreak neon\_\allowbreak vqmovn}):} Clamping $\mathrm{sat}_{32 \to 16}$ is bounded in $[-32768, 32767]$, idempotent, and monotone. Composing raw 128-bit in-lane \texttt{\_mm256\_\allowbreak packs\_\allowbreak epi32} with involutive \texttt{vpermq 0xD8} ($[0,2,1,3]$) or \texttt{\_mm512\_\allowbreak packs\_\allowbreak epi32} with invertible \texttt{permutexvar\_\allowbreak epi64} ($[0,2,4,6,1,3,5,7]$) equals contiguous Arm Neon \texttt{vqmovn\_s32} across all \texttt{16} and \texttt{32} lanes bit-for-bit, while omitting fixup scrambles lane~4 (\texttt{100} vs.\ \texttt{5}, \texttt{bug2\_\allowbreak raw\_\allowbreak packs\_\allowbreak scrambles\_\allowbreak lane4}) and wrapping truncation diverges at $x = 40000$ (\texttt{-25536} vs.\ \texttt{32767}, \texttt{bug\_\allowbreak wrapping\_\allowbreak narrow\_\allowbreak ne\_\allowbreak sat}).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch (\texttt{SC1}--\texttt{SC2})]
+For \texttt{SC1}, \texttt{maskzVecSum\_\allowbreak eq\_\allowbreak scalarRange} inducts on lane count $k$ to show inactive lanes $j \ge vl$ add zero, reducing each vector iteration to \texttt{scalarRangeSum} over $\min(VL_{\max}, vl) = vl$ elements; \texttt{stripMineReduceFuel\_\allowbreak eq\_\allowbreak scalarRange} then inducts on remaining fuel using \texttt{scalarRangeSum\_\allowbreak split} and $\mathrm{rem} - vl < \mathrm{rem}$. For \texttt{SC2}, constructive index peeling (\texttt{fin16\_\allowbreak cases}, \texttt{fin32\_\allowbreak cases}---avoiding Lean's sparse-case splitter so \texttt{Classical.choice} stays at zero) discharges all 16 AVX2 and 32 AVX-512 lane equalities by definitional reduction (\texttt{rfl}).
+\end{proof}
+
+\subsection{SC3: Zen 5 GFNI Byte Algebra, FIPS-197 AES-128 \& Fixslicing}
+
+Module~4 (\texttt{GFNIAndFixslicedAES.lean}, \texttt{28} theorems) models hardware Zen~5 \texttt{vgf2p8affineqb} MSB-row-first packing directly on constructive \texttt{UInt8}/\texttt{UInt64} bit operations: for byte $x \in \mathbb{F}_2^8$, matrix $A \in \mathrm{UInt64}$, and constant $\mathrm{imm8} \in \mathrm{UInt8}$, byte $r \in \{0,\dots,7\}$ of $A$ drives output bit $(7 - r)$:
+\[
+  \mathrm{out}[7 - r] \;=\; \mathrm{parity}_8\!\left(x \mathbin{\&} \mathrm{byte}_r(A)\right) \oplus \mathrm{imm8}[7 - r].
+\]
+
+\begin{theorem}[{Universal Zen~5 GFNI $\mathbb{F}_2$-Linearity, All-256 FIPS-197 S-Box, Fixslicing \& Golay/Hexacode (\texttt{SC3}); Module~4}]
+\leavevmode
+\begin{enumerate}
+  \item \emph{Universal $\mathbb{F}_2$-Linearity (\texttt{gf2p8AffineByte\_\allowbreak xor}, \texttt{gf2p8AffineByte\_\allowbreak zero\_\allowbreak x}, \texttt{gf2p8AffineByte\_\allowbreak imm8\_\allowbreak split}):} For all $x, y \in \mathrm{UInt8}$, all $2^{64}$ matrices $A \in \mathrm{UInt64}$, and all $\mathrm{imm8} \in \mathrm{UInt8}$, $\mathrm{aff}(x \oplus y, A, 0) = \mathrm{aff}(x, A, 0) \oplus \mathrm{aff}(y, A, 0)$ and $\mathrm{aff}(x, A, \mathrm{imm8}) = \mathrm{aff}(x, A, 0) \oplus \mathrm{imm8}$.
+  \item \emph{Exhaustive \texttt{GF($2^8$)} Inverse \& FIPS-197 S-Box (\texttt{gf256\_\allowbreak mul\_\allowbreak inv\_\allowbreak all\_\allowbreak nonzero}, \texttt{zen5\_\allowbreak gfni\_\allowbreak affine\_\allowbreak eq\_\allowbreak fips197\_\allowbreak all256}, \texttt{zen5\_\allowbreak gfni\_\allowbreak eq\_\allowbreak fips197\_\allowbreak all256}):} Every nonzero byte satisfies $x \cdot x^{-1} = 1$ in $\mathrm{GF}(2^8)/(\texttt{0x11B})$ with $0^{-1} = 0$, and \texttt{vgf2p8affineinvqb}$(x, \texttt{0xF1E3C78F1F3E7CF8}, \texttt{0x63})$ matches the FIPS-197 Section~5.1.1 AES S-box \cite{nist2001fips197} across all \texttt{256/256} bytes (\texttt{0x00} $\to$ \texttt{0x63}, \texttt{0x01} $\to$ \texttt{0x7C}, \texttt{0x53} $\to$ \texttt{0xED}). Conversely, naive LSB-row-first \texttt{0xF87C3E1F8FC7E3F1} silently agrees on \texttt{0x00} and \texttt{0xFF} yet corrupts \texttt{0xD7} (\texttt{0x44} $\neq$ \texttt{0x87}, \texttt{bug3\_\allowbreak reversed\_\allowbreak agrees\_\allowbreak 00\_\allowbreak FF\_\allowbreak corrupts\_\allowbreak D7}).
+  \item \emph{Fixsliced Period-4 Frames \& \texttt{lattice-simd} Codes (\texttt{fixslice\_\allowbreak frame\_\allowbreak roundtrip}, \texttt{fixslice\_\allowbreak subbytes\_\allowbreak commutes}, \texttt{fixslice\_\allowbreak shiftRows\_\allowbreak period4}, \texttt{hexacode\_\allowbreak gfni\_\allowbreak sanity\_\allowbreak all64}, \texttt{golay\_\allowbreak g24\_\allowbreak gfni\_\allowbreak basis\_\allowbreak sanity}):} Fixsliced round-frame permutations \cite{mccarthy2026fixsliced,adomnicai2021fixslicing} invert cleanly across all 4 frames, commute with bytewise \texttt{SubBytes}, and have period~4 under \texttt{ShiftRows}. All \texttt{64} Hexacode \texttt{H6 [6,3,4]} inputs achieve $\mathbb{F}_4$ distance $\ge 4$, and all \texttt{12} Curtis MOG Golay \texttt{G24 [24,12,8]} GFNI basis vectors satisfy zero syndrome and self-dual orthogonality $P \cdot P^T = P^T \cdot P = I$ (extending to all \texttt{4,096} codewords via \texttt{SC3a}).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch (\texttt{SC3})]
+Universal $\mathbb{F}_2$-linearity follows algebraically from bitwise distributivity (\texttt{u8\_\allowbreak xor\_\allowbreak and\_\allowbreak distrib}) and 8-bit XOR interchange (\texttt{parity8\_\allowbreak xor}, \texttt{pack8\_\allowbreak xor}) without enumerating the $2^{64}$ matrices. Exhaustive 256-byte proofs partition $\mathrm{Fin}\,256$ into 16 balanced 16-byte binary trees (\texttt{checkTree\_\allowbreak sound}, \texttt{checkAll256\_\allowbreak of\_\allowbreak slices}) discharged cleanly inside the Lean kernel with \texttt{0}~\texttt{Classical.choice} and \texttt{0}~\texttt{native\_decide}.
+\end{proof}
+
+\subsection{SC4--SC5: MLIR Register Tiles, FP32 Envelope \& Constant-Time Traces}
+
+Modules~5--6 (\texttt{MLIRTileAndFPEnvelope.lean}, \texttt{10} theorems; \texttt{ConstantTimeNonInterference.lean}, \texttt{8} theorems) formalize clamped MLIR register tiles, binary32 arithmetic boundaries, and hardware observation traces \texttt{CTObs} $= (\mathrm{memAddrs}, \mathrm{branchBits}, \mathrm{maskBits})$:
+
+\begin{theorem}[{MLIR Clamped Tiles, \texttt{FP32} $\pm 2^{24}$ Envelope \& Constant-Time Non-Interference (\texttt{SC4}--\texttt{SC5}); Modules~5--6}]
+\leavevmode
+\begin{enumerate}
+  \item \emph{Clamped Tiles \& \texttt{int64} Strides (\texttt{clampedTile\_\allowbreak in\_\allowbreak bounds}, \texttt{stride\_\allowbreak offset\_\allowbreak no\_\allowbreak int64\_\allowbreak overflow}, \texttt{bug4a\_\allowbreak unclamped\_\allowbreak tile\_\allowbreak oob}):} Setting $\mathrm{clampedTileLen}(M, i_0, T_M) = \min(T_M, M - i_0)$ guarantees $i_0 + r < M$ on interior and tail tiles, and $i < M, j < N \le \mathrm{stride}, M \cdot \mathrm{stride} \le 2^{63} - 1$ implies $i \cdot \mathrm{stride} + j < 2^{63} - 1$; unclamped $(M=17, i_0=16, r=1)$ is refuted out-of-bounds.
+  \item \emph{IEEE-754 \texttt{binary32} Binade Separation (\texttt{fp32\_\allowbreak exact\_\allowbreak int\_\allowbreak up\_\allowbreak to\_\allowbreak 2\_\allowbreak 24}, \texttt{fp32\_\allowbreak reassoc\_\allowbreak fails\_\allowbreak at\_\allowbreak 2\_\allowbreak 24}, \texttt{fp32\_\allowbreak rne\_\allowbreak ne\_\allowbreak rtn\_\allowbreak at\_\allowbreak binade\_\allowbreak half}, \texttt{redTree\_\allowbreak order\_\allowbreak preserving\_\allowbreak equiv}):} Non-negative integers $\le 2^{24}$ round without error, whereas under \texttt{FP32} \texttt{RNE} $((2^{24} + 1) + 1) = 2^{24} \neq 2^{24} + 2 = 2^{24} + (1 + 1)$ and at $2^{24} - 0.5$ \texttt{RNE} yields $2^{24}$ while \texttt{RTN} yields $2^{24} - 1$ (corroborated in real IEEE-754 \texttt{z3.FPSort(8, 24)}). Identical-structure reduction trees evaluate bit-identically under any non-associative operator.
+  \item \emph{Constant-Time Non-Interference (\texttt{ctProgram\_\allowbreak noninterference}, \texttt{zen5\_\allowbreak gfni\_\allowbreak aes\_\allowbreak noninterference}, \texttt{fixsliced\_\allowbreak aes\_\allowbreak noninterference}, \texttt{masked\_\allowbreak vla\_\allowbreak noninterference}, \texttt{bug5\_\allowbreak tbox\_\allowbreak cacheline\_\allowbreak breaks\_\allowbreak noninterference}):} Every \texttt{isCTSafe} program emits identical \texttt{CTObs} traces across arbitrary secrets $s_1, s_2$, covering Zen~5 GFNI AES-128, Fixsliced SWAR AES-128, and masked VLA loops, while secret-indexed T-box cache-line indexing (\texttt{k >>> 6}) leaks \texttt{0xFD} (line~3) vs.\ \texttt{0x02} (line~0).
+\end{enumerate}
+\end{theorem}
+
+\begin{table*}[!tb]
+\centering
+\renewcommand{\arraystretch}{1.07}
+\caption{Six-module constructive Pure-\texttt{Init} Lean~4.37.0 proof tower (\texttt{lean/VerifyAxioms.lean}) and Z3~5.5.0 symbolic suite (\texttt{proofs/symbolic/verify\_simdcert\_z3.py}). All \texttt{78} theorems carry \texttt{0}~\texttt{Classical.choice}, \texttt{0}~Mathlib, \texttt{0}~\texttt{sorryAx}, \texttt{0}~\texttt{native\_decide}, \texttt{0}~\texttt{Lean.ofReduceBool}, \texttt{0}~\texttt{bv\_decide}, and \texttt{0}~\texttt{grind}; \texttt{10/10} negative controls fail kernel elaboration (\texttt{rc=1}).}
+\label{tab:sc_lean}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrll@{}}
+\toprule
+\jdheadrow
+\textbf{Lean 4.37.0 Module / Verification Suite} & \textbf{Theorems / Checks} & \textbf{Axiom / Logic Profile} & \textbf{Formalized Laws} & \textbf{Refuted Bugs / Controls} \\
+\midrule
+\texttt{ParamVecIR.lean} & 8 thms & \texttt{0} Choice / \texttt{sorryAx} & \texttt{SecLevel} lattice + 4 inhabitation witnesses & Non-vacuity guards \\
+\texttt{VLAStripMineSoundness.lean} & 13 thms & \texttt{0} Choice / \texttt{sorryAx} & \texttt{SC1}: VLA termination, bounds, \texttt{maskz}/\texttt{tu} & \texttt{BUG1} (unmasked tail at $N{=}1, VL{=}16$) \\
+\texttt{LanePermAndSaturating.lean} & 11 thms & \texttt{0} Choice / \texttt{sorryAx} & \texttt{SC2}: \texttt{sat32->16}, AVX2 \texttt{0xD8}, AVX-512 ZMM & \texttt{BUG2} (lane~4 scramble), wrap narrow \\
+\texttt{GFNIAndFixslicedAES.lean} & 28 thms & \texttt{0} Choice / \texttt{sorryAx} & \texttt{SC3}: $\mathbb{F}_2$-lin., 256-B AES, Fixslice, \texttt{H6}/\texttt{G24} & \texttt{BUG3} (reversed mat on \texttt{0xD7}: \texttt{0x44}$\neq$\texttt{0x87}) \\
+\texttt{MLIRTileAndFPEnvelope.lean} & 10 thms & \texttt{0} Choice / \texttt{sorryAx} & \texttt{SC4a}--\texttt{SC4b}: clamped tiles, \texttt{i64}, \texttt{FP32} $2^{24}$ & \texttt{BUG4a} (OOB \texttt{17}), \texttt{BUG4b} (reassoc, RNE/RTN) \\
+\texttt{ConstantTimeNonInterference.lean} & 8 thms & \texttt{0} Choice / \texttt{sorryAx} & \texttt{SC5}: \texttt{CTObs} GFNI, Fixsliced, masked VLA & \texttt{BUG5} (T-box cache line \texttt{3} vs.\ \texttt{0}) \\
+\midrule
+\texttt{lean/neg/neg\_01..neg\_10.lean} & 10 neg.\ controls & Kernel \texttt{rc=1} (10/10) & Rejects false \texttt{SC1}--\texttt{SC5} claims & 0 false accepts \\
+\texttt{proofs/symbolic/verify\_simdcert\_z3.py} & 23 Z3~5.5.0 checks & 6 \texttt{QF\_LIA}, 14 \texttt{QF\_BV}, 3 \texttt{QF\_FP} & \texttt{SC1}--\texttt{SC5} SAT anti-vacuity + UNSAT laws & \texttt{BUG1}--\texttt{BUG5} concrete witnesses (\texttt{1,015~ms}) \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+% ============================================================================
+\section{Zen 5 C++20/AVX-512F+GFNI Engine, Synthesis, and 4-Way Parity}
+\label{sec:systems}
+% ============================================================================
+
+To bridge mathematical theorems to bare metal without unverified compiler assumptions, SIMDCert compiles a zero-dependency 712-LOC C++20/\texttt{AVX-512F+GFNI+VBMI} DLL (\texttt{csrc/\allowbreak simdcert\_\allowbreak avx512.\allowbreak \{h,cpp\}}, MSVC VS~2022 \texttt{/O2 /arch:AVX512 /fp:precise /std:c++20 /MT /LD /W3 /WX}, importing \texttt{KERNEL32.dll} only) with \texttt{\#pragma float\_control(precise, on, push)} and \texttt{\#pragma fp\_contract(off)} enforced throughout. At load time, \texttt{sc\_cpuid\_features()} checks CPUID leaves 1 and 7 together with \texttt{\_xgetbv(0)} (\texttt{XCR0 \& 0xE6 == 0xE6}) before dispatching:
+\begin{itemize}
+  \item \texttt{sc\_\allowbreak vla\_\allowbreak stripmine\_\allowbreak reduce\_\allowbreak i32\_\allowbreak avx512}: masked \texttt{\_mm512\_\allowbreak maskz\_\allowbreak loadu\_\allowbreak epi32} strip-mining widened into dual \texttt{int64} \texttt{ZMM} accumulators (\texttt{SC1}).
+  \item \texttt{sc\_\allowbreak sat\_\allowbreak narrow\_\allowbreak i32\_\allowbreak i16\_\allowbreak avx2} and \texttt{avx512}: hardware \texttt{\_mm256\_\allowbreak packs\_\allowbreak epi32} + \texttt{vpermq 0xD8} and \texttt{\_mm512\_\allowbreak packs\_\allowbreak epi32} + \texttt{\_mm512\_\allowbreak permutexvar\_\allowbreak epi64} (\texttt{SC2}).
+  \item \texttt{sc\_\allowbreak gfni\_\allowbreak affine\_\allowbreak batch\_\allowbreak 64x}, \texttt{sc\_\allowbreak gfni\_\allowbreak aes\_\allowbreak sbox\_\allowbreak 64x}, and \texttt{sc\_\allowbreak gfni\_\allowbreak aes128\_\allowbreak encrypt\_\allowbreak ecb\_\allowbreak batch}: 64-byte-per-cycle hardware \texttt{\_mm512\_\allowbreak gf2p8affine\_\allowbreak epi64\_\allowbreak epi8} / \texttt{\_mm512\_\allowbreak gf2p8affineinv\_\allowbreak epi64\_\allowbreak epi8} plus zero-LUT constant-time key expansion and 4-block-parallel \texttt{ZMM} AES-128 ECB encryption (\texttt{SC3}/\texttt{SC5}).
+  \item \texttt{sc\_\allowbreak mlir\_\allowbreak clamped\_\allowbreak tile\_\allowbreak gemm\_\allowbreak f32\_\allowbreak avx512} and \texttt{sc\_\allowbreak sha256\_\allowbreak canonical}: clamped $T_M = 4, T_N = 16$ masked register-tiled \texttt{FP32} GEMM with explicit $2^{30}$ stride guards and zero-FMA multiply-then-add order (\texttt{SC4}), alongside self-contained FIPS~180-4 SHA-256.
+\end{itemize}
+
+\textbf{Exact \texttt{GF(2)} Matrix Compiler \& Z3 CEGIS Lane-Fixup Synthesizer.} Rather than hand-coding fragile hex literals or shuffle masks, \texttt{src/simdcert/\allowbreak synthesizer.py} compiles any $8 \times 8$ $\mathbb{F}_2$ linear specification and additive byte $\mathrm{imm8}$ directly into Zen~5 MSB-row-first \texttt{uint64\_t} packing, exhaustively checking all 256 bytes and computing the $\mathbb{F}_2$ inverse when nonsingular---mechanically deriving \texttt{0xF1E3C78F1F3E7CF8} / \texttt{0x63} from FIPS-197 Section~5.1.1. In parallel, \texttt{synthesize\_lane\_fixup} runs a Z3 \texttt{QF\_BV} CEGIS loop to synthesize and prove \texttt{UNSAT}-optimal 64-bit chunk permutations matching Arm Neon \texttt{vqmovn}: discovering \texttt{[0, 2, 1, 3]} (\texttt{vpermq 0xD8}) for AVX2 and \texttt{[0, 2, 4, 6, 1, 3, 5, 7]} for AVX-512.
+
+\textbf{4-Way Semantic-Fidelity Parity \& Machine-Emitted Lean Certificates.} Executing \texttt{lean/\allowbreak EmitGoldenVectors.lean} inside Lean~4.37.0 produces \texttt{artifacts/\allowbreak golden\_\allowbreak vectors.json} (SHA-256 \texttt{cf3faf31...4a067683}, verified against both sidecar and native \texttt{sc\_sha256\_canonical}). \texttt{src/simdcert/\allowbreak verify.py} checks all \textbf{26/26} golden parity gates (\texttt{10} strip-mine lengths $N \in \{0,1,7,15,16,17,31,37,63,64\}$, \texttt{16}- and \texttt{32}-lane narrow fixups, all \textbf{256/256} AES S-box bytes, \texttt{BUG1}--\texttt{BUG5} counterexamples, \texttt{H6}/\texttt{G24} samples, clamped tiles, and FIPS-197 KATs) across four independent engines: Pure-\texttt{Init} Lean~4.37.0 $\leftrightarrow$ Zen~5 DLL $\leftrightarrow$ Z3~5.5.0 $\leftrightarrow$ executable Python \texttt{ParamVecIR}/MIR + 32-bit Boyar--Peralta Fixsliced AES-128 interpreter \cite{boyar2010new}, achieving \textbf{0 mismatches}. Moreover, \texttt{src/simdcert/\allowbreak lean\_\allowbreak emitter.py} emits standalone Pure-\texttt{Init} Lean~4.37.0 proof certificates binding each kernel's canonical SHA-256 digest and verified soundness theorem without \texttt{sorry} or \texttt{Classical.choice}.
+
+% ============================================================================
+\section{Empirical Evaluation: Cohorts A, B, and C}
+\label{sec:eval}
+% ============================================================================
+
+All empirical evaluations executed strictly on CPU (\texttt{CUDA\_\allowbreak VISIBLE\_\allowbreak DEVICES="-1"}, \texttt{0~B} GPU) on an AMD Ryzen~7 9800X3D (Windows~11, Python~3.15.2, CPUID + XCR0 confirming \texttt{AVX512F}, \texttt{AVX512BW}, \texttt{AVX512VL}, \texttt{AVX512VBMI}, \texttt{GFNI}, \texttt{VAES}) and are sealed in \texttt{artifacts/\allowbreak phase1\_\allowbreak report.json}.
+
+\subsection{Cohort A: 24/24 Cross-ISA SALTyRN/XNNPack \& MLIR FP32 Nano-Kernels}
+
+Cohort~A validates 4-way semantic parity alongside \textbf{24/24} structured cross-ISA and MLIR nano-kernels plus both synthesizers (Table~\ref{tab:sc_cohort_a}). Every XNNPack/SALTyRN VLA reduction ($N \in \{0,1,7,17,37,257\}$), AVX2/AVX-512 saturating narrow kernel (interior and saturation boundaries), Zen~5 GFNI FIPS-197 affine/S-box kernel, and MLIR CPU register-tiled \texttt{FP32} GEMM kernel across \texttt{12} non-multiple prime extents (from $1\times 1\times 1$ through $31\times 63\times 11$) certifies cleanly and matches native Zen~5 execution bit-for-bit (\texttt{0} mismatches, \texttt{0~ULP}).
+
+\begin{table*}[!tb]
+\centering
+\renewcommand{\arraystretch}{1.07}
+\caption{Cohort~A 4-way semantic-fidelity parity, exact synthesizers, and 24-kernel cross-ISA + MLIR FP32 nano-kernel certification suite (\texttt{artifacts/phase1\_report.json}). All \texttt{24/24} kernels certify with bit-exact Zen~5 hardware parity.}
+\label{tab:sc_cohort_a}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcll@{}}
+\toprule
+\jdheadrow
+\textbf{Cohort A Verification Group} & \textbf{Scope / Pass} & \textbf{Formal Laws} & \textbf{Verified Quantitative Outcomes} \\
+\midrule
+\jdbestrow
+4-Way Golden Semantic Parity & 26 / 26 PASS & \texttt{SC1}--\texttt{SC5} & 256/256 AES S-box bytes, 10 VLA lengths; SHA-256 \texttt{cf3faf31...4a067683}; \textbf{0 mismatches} \\
+XNNPack/SALTyRN VLA Reductions & 6 / 6 PASS & \texttt{SC1} (\texttt{BUG1}) & Prime/edge lengths $N \in \{0,1,7,17,37,257\}$; exact \texttt{maskz} parity vs.\ scalar fold \\
+Saturating Narrow + CEGIS Fixup & 4 / 4 PASS & \texttt{SC2} (\texttt{BUG2}) & AVX2 \texttt{0xD8} \texttt{[0,2,1,3]} \& AVX-512 \texttt{[0,2,4,6,1,3,5,7]} (\texttt{UNSAT} verified) \\
+Zen~5 GFNI FIPS-197 Kernels & 2 / 2 PASS & \texttt{SC3} (\texttt{BUG3}) & Compiled \texttt{0xF1E3C78F1F3E7CF8} / \texttt{0x63} (invertible, 256/256 verified) \\
+MLIR CPU Register-Tiled FP32 & 12 / 12 PASS & \texttt{SC4a}--\texttt{SC4b} & Non-multiple shapes $1{\times}1{\times}1$ to $31{\times}63{\times}11$; clamped bounds, \texttt{0~ULP} zero-FMA parity \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\subsection{Cohort B: Zen 5 AVX-512F+GFNI Throughput \& Read-Only Constellation Audits}
+
+Table~\ref{tab:sc_bench} reports quiescent single-threaded Ryzen~7 9800X3D throughput for all four native kernels in \texttt{simdcert\_avx512.dll} against their exact Pure-Python reference implementations. Hardware \texttt{\_mm512\_\allowbreak gf2p8affine\_\allowbreak epi64\_\allowbreak epi8} sustains \textbf{38,610.04~MiB/s} (\textbf{37.71~GiB/s}, median \texttt{0.0259~ms} per 1~MiB, \textbf{54,453.9$\times$} over Python) with \texttt{0} byte mismatches. The 4-block-parallel constant-time ZMM GFNI AES-128 ECB kernel---using \textbf{0 lookup tables}---sustains \textbf{2,753.30~MiB/s} (\textbf{2.69~GiB/s}, median \texttt{0.0908~ms} per 256~KiB, \textbf{127,044.2$\times$} over 32-bit Fixsliced Python). Masked VLA \texttt{int32} strip-mine reduction over \texttt{65,537} elements executes in \texttt{0.0053~ms} (\textbf{$\approx$46.1~GiB/s}, \textbf{527.9$\times$}), and clamped MLIR \texttt{FP32} GEMM ($64\times 64\times 64$, zero-FMA exact) reaches \textbf{33.394~GFLOPS} (\texttt{0.0157~ms}, \textbf{7,927.6$\times$}, \textbf{0~ULP}).
+
+\begin{table*}[!tb]
+\centering
+\renewcommand{\arraystretch}{1.07}
+\caption{Cohort~B single-threaded AMD Ryzen~7 9800X3D (Zen~5 \texttt{AVX-512F+GFNI+VBMI}, strictly \texttt{0~B} GPU) throughput and Pure-Python speedup from \texttt{artifacts/phase1\_report.json}. Every kernel achieves bit-exact (\texttt{0}-mismatch / \texttt{0-ULP}) parity.}
+\label{tab:sc_bench}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrc@{}}
+\toprule
+\jdheadrow
+\textbf{Native Zen~5 Kernel (\texttt{simdcert\_avx512.dll})} & \textbf{Workload} & \textbf{Median (ms)} & \textbf{IQR (ms)} & \textbf{Native Rate} & \textbf{Speedup vs.\ Python} & \textbf{Bit-Exact Parity} \\
+\midrule
+\jdbestrow
+\texttt{\_mm512\_gf2p8affine\_epi64\_epi8} & 1~MiB GF(2) affine & \textbf{0.0259} & 0.0023 & \textbf{38,610.04 MiB/s} (37.71 GiB/s) & \textbf{54,453.9$\times$} & \texttt{0} mismatches \\
+\jdbestrow
+CT ZMM GFNI AES-128 ECB (\texttt{0} LUTs) & 256~KiB (4-blk ZMM) & \textbf{0.0908} & 0.0009 & \textbf{2,753.30 MiB/s} (2.69 GiB/s) & \textbf{127,044.2$\times$} & \texttt{0} mismatches \\
+\texttt{\_mm512\_maskz\_loadu\_epi32} VLA reduce & 65,537 \texttt{i32} elems & 0.0053 & 0.0002 & $\approx$\textbf{46.1 GiB/s} & \textbf{527.9$\times$} & \texttt{0} mismatches \\
+Clamped MLIR FP32 GEMM (zero-FMA) & $64{\times}64{\times}64$ \texttt{f32} & 0.0157 & 0.0004 & \textbf{33.394 GFLOPS} & \textbf{7,927.6$\times$} & \texttt{0 ULP} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+In parallel, \texttt{src/simdcert/\allowbreak auditor.py} executes strictly read-only audits (\texttt{0} writes verified via SHA-256 fingerprints) across two live sibling Constellation artifacts (Table~\ref{tab:sc_audit}). On \texttt{lattice-simd}, SIMDCert parses \textbf{2,613} AVX-512/AVX2/GFNI intrinsic calls (\texttt{90} unique intrinsics, led by \texttt{\_mm512\_\allowbreak add\_\allowbreak epi16} [\texttt{289}], \texttt{\_mm512\_\allowbreak slli\_\allowbreak epi16} [\texttt{191}], \texttt{\_mm512\_\allowbreak load\_\allowbreak si512} [\texttt{177}], \texttt{\_mm512\_\allowbreak ternarylogic\_\allowbreak epi32} [\texttt{123}], \texttt{\_mm512\_\allowbreak xor\_\allowbreak si512} [\texttt{123}], and \texttt{\_mm512\_\allowbreak gf2p8affine\_\allowbreak epi64\_\allowbreak epi8} [\texttt{80}]) across \texttt{11} source files with \texttt{0} static findings, while exhaustively verifying \texttt{alien\_\allowbreak silicon/\allowbreak cpp/\allowbreak gfni\_\allowbreak leech\_\allowbreak tables.hpp}: all \textbf{64/64} Hexacode \texttt{H6 [6,3,4]} inputs (min $\mathbb{F}_4$ distance \texttt{4}) and all \textbf{4,096/4,096} Curtis MOG Golay \texttt{G24 [24,12,8]} codewords (min Hamming distance \texttt{8}, \texttt{12/12} zero-syndrome and self-dual $P \cdot P^T = I$ basis vectors). On \texttt{hippo\_\allowbreak premise\_\allowbreak simd.wasm}, SIMDCert parses the \textbf{872~B} WebAssembly binary (\texttt{5} sections: \texttt{type} 34~B, \texttt{function} 5~B, \texttt{memory} 4~B, \texttt{export} 117~B, \texttt{code} 693~B), verifying all \textbf{4} exported functions (\texttt{schulz\_\allowbreak filter\_\allowbreak simd128}, \texttt{wand\_\allowbreak block\_\allowbreak carrier\_\allowbreak filter\_\allowbreak simd128}, \texttt{tc\_\allowbreak bitset\_\allowbreak subset\_\allowbreak simd128}, \texttt{gbdt64\_\allowbreak eval\_\allowbreak batch}) and \textbf{20} SIMD128 operations (\texttt{6} \texttt{v128.load}, \texttt{2} each \texttt{v128.and}/\texttt{const}/\texttt{not}, \texttt{1} \texttt{i64x2.splat}, \texttt{1} \texttt{v128.bitselect}, \texttt{6} comparison/lane ops).
+
+\begin{table*}[!tb]
+\centering
+\renewcommand{\arraystretch}{1.07}
+\caption{Cohort~B strictly read-only Constellation audits (\texttt{0} sibling writes verified via SHA-256 digests; \texttt{artifacts/phase1\_report.json}).}
+\label{tab:sc_audit}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccll@{}}
+\toprule
+\jdheadrow
+\textbf{Audited Read-Only Target} & \textbf{Scope / Size} & \textbf{SHA-256 Digest} & \textbf{Algebraic / Opcode Checks} & \textbf{Outcome} \\
+\midrule
+\texttt{lattice-simd} (C++/AVX-512) & 11 files, 2,613 calls (90 uniq.) & \texttt{48f055bb...88cb9c} & \texttt{H6}: 64/64 ($d_{\mathbb{F}_4}{=}4$); \texttt{G24}: 4,096/4,096 ($d_H{=}8$, $P{\cdot}P^T{=}I$) & \textbf{PASS} (0 writes) \\
+\texttt{hippo\_premise\_simd.wasm} & 872~B, 5 sec., 4 fn exports & \texttt{2e65b43b...e58b2} & 20 SIMD128 ops (\texttt{v128.load}, \texttt{and}, \texttt{not}, \texttt{bitselect}, \texttt{splat}) & \textbf{PASS} (0 writes) \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\subsection{Cohort C: 2/2 FIPS-197 AES-128 KATs \& 12/12 Red-Team Fail-Closed Suite}
+
+Cohort~C verifies full 10-round FIPS-197 AES-128 encryption across both Appendix~B (\texttt{3925841d\allowbreak 02dc09fb\allowbreak dc118597\allowbreak 196a0b32}) and Appendix~C.1 (\texttt{69c4e0d8\allowbreak 6a7b0430\allowbreak d8cdb780\allowbreak 70b4c55a}) Known-Answer Tests: all \textbf{2/2} KATs match bit-for-bit across Lean~4.37.0, the Zen~5 GFNI DLL, the 32-bit Fixsliced SWAR MIR interpreter, and Z3 constant-time non-interference.
+
+SIMDCert exposes its drop-in Python shim (\texttt{audit\_\allowbreak intrinsic\_\allowbreak file}, \texttt{compile\_\allowbreak gfni\_\allowbreak matrix}, \texttt{synthesize\_\allowbreak lane\_\allowbreak fixup}, \texttt{certify\_\allowbreak kernel}, \texttt{verify\_\allowbreak cert}) and \texttt{simdcert} CLI (\texttt{verify-golden}, \texttt{compile-gfni}, \texttt{synth-fixup}, \texttt{audit}) to \textbf{12} adversarial soundness, forgery, and tampering attacks (\texttt{ATK-01}--\texttt{ATK-12}; Table~\ref{tab:sc_redteam}). Every attack (\textbf{12/12}) fails closed with concrete diagnostic witnesses spanning \texttt{SC1}--\texttt{SC5} and canonical SHA-256 integrity.
+
+\begin{table*}[!tb]
+\centering
+\renewcommand{\arraystretch}{1.06}
+\caption{Cohort~C adversarial red-team matrix (\texttt{12/12} blocked fail-closed; \texttt{2/2} FIPS-197 AES-128 KATs verified 4-way exact; \texttt{artifacts/phase1\_report.json}).}
+\label{tab:sc_redteam}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcllc@{}}
+\toprule
+\jdheadrow
+\textbf{Attack ID} & \textbf{Claim} & \textbf{Adversarial Input / Forgery Attempt} & \textbf{Verified Fail-Closed Refusal Evidence} & \textbf{Status} \\
+\midrule
+\texttt{ATK-01} & \texttt{SC1} & Unmasked VLA tail load (\texttt{BUG1}: $N{=}5, VL{=}16$) & 11 inactive lanes leak sentinel \texttt{999} ($+10,989$ drift) & Blocked \\
+\texttt{ATK-02} & \texttt{SC1} & Tail-agnostic VLA policy with unzeroed inactive lanes & \texttt{tail\_agnostic} unbounded inactive-lane violation & Blocked \\
+\texttt{ATK-03} & \texttt{SC1} & Zero vector length \texttt{VL=0} non-termination ($N{=}16$) & \texttt{vl\_max = 0} violates termination guard $VL \ge 1$ & Blocked \\
+\texttt{ATK-04} & \texttt{SC2} & Raw AVX2 \texttt{packs\_epi32} without \texttt{vpermq 0xD8} (\texttt{BUG2}) & Lane~4 scrambled: actual \texttt{32767} vs.\ Neon \texttt{-32768} & Blocked \\
+\texttt{ATK-05} & \texttt{SC2} & Wrapping truncation masquerading as saturating narrow & At $x{=}40000$: wrap \texttt{-25536} $\neq$ sat \texttt{32767} & Blocked \\
+\texttt{ATK-06} & \texttt{SC3} & LSB-row-first reversed GFNI AES matrix (\texttt{BUG3}) & Input \texttt{0xAC}: actual \texttt{0x74} $\neq$ expected \texttt{0x8B} & Blocked \\
+\texttt{ATK-07} & \texttt{SC3} & Tampered GFNI additive immediate (\texttt{0x62} $\neq$ \texttt{0x63}) & Input \texttt{0x00}: actual \texttt{0x62} $\neq$ expected \texttt{0x63} & Blocked \\
+\texttt{ATK-08} & \texttt{SC4a} & Unclamped MLIR register tile OOB (\texttt{BUG4a}: $M{=}17, T_M{=}16$) & Tail $(i_0{=}16, t{=}1)$ accesses OOB index \texttt{17} & Blocked \\
+\texttt{ATK-09} & \texttt{SC4a} & Signed \texttt{int32} stride overflow in MLIR tile & Max offset \texttt{4,294,967,295} $>$ \texttt{2,147,483,647} & Blocked \\
+\texttt{ATK-10} & \texttt{SC4b} & \texttt{FP32} \texttt{fastmath<reassoc>} beyond $\pm 2^{24}$ binade (\texttt{BUG4b}) & \texttt{1*2\textasciicircum 24} $\neq$ \texttt{1.0000001192*2\textasciicircum 24} & Blocked \\
+\texttt{ATK-11} & \texttt{SC5} & Secret-indexed AES T-box lookup cache-line leak (\texttt{BUG5}) & \texttt{k1=0xD0} vs.\ \texttt{k2=0x20} cache-line divergence & Blocked \\
+\texttt{ATK-12} & Integrity & Certificate SHA-256 tamper \& Lean \texttt{sorry}-smuggling & Digest mismatch vs.\ \texttt{eef8b5d8...786a69fd} & Blocked \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+% ============================================================================
+\section{Honest Scope Boundaries and Limitations}
+\label{sec:boundaries}
+% ============================================================================
+
+\begin{jdcallout}{Honest Scientific \& Systems Scope Boundaries (\texttt{v1.0.0})}
+\begin{enumerate}
+  \item \textbf{Microarchitectural vs.\ Physical Side-Channel Scope:} SIMDCert's \texttt{CTObs} non-interference theorem (\texttt{SC5}) certifies absence of secret-dependent memory addresses, cache-line indices, branches, and lane masks. Physical electromagnetic/power side channels, speculative or transient execution (Spectre/Meltdown), and subnormal/divider timing micro-effects lie outside \texttt{v1.0.0}.
+  \item \textbf{IEEE-754 \texttt{FP32} Accumulator Envelope Scope:} \texttt{SC4b} formally proves exact integer preservation through $\pm 2^{24}$, constructive reassociation and \texttt{RNE}/\texttt{RTN} counterexamples in Lean and Z3 \texttt{z3.FPSort(8, 24)}, and bit-exact order-preserving zero-FMA trees. Arbitrary FMA-fused contraction error bounds or transcendental math libraries are outside \texttt{v1.0.0}.
+  \item \textbf{Static Intrinsic, MLIR \& WASM Audit Boundaries:} The read-only auditors parse structured C++ SIMD intrinsics, MLIR affine/vector register-tile IR, and WebAssembly SIMD128 bytecode sections; full C++ undefined-behavior/pointer-aliasing semantics and runtime JIT code generation are not modeled.
+  \item \textbf{Hardware Portability:} Peak native Zen~5 throughput requires x86-64 CPUs exposing \texttt{AVX512F}/\texttt{BW}/\texttt{VL}/\texttt{GFNI} via CPUID and OS \texttt{XCR0} (\texttt{0xE6}); CPUs lacking AVX-512+GFNI compile and run bit-identical portable C++20 scalar equivalents validated in Linux CI.
+\end{enumerate}
+\end{jdcallout}
+
+\begin{naturemethods}
+\begin{jdreportingcard}
+  \jdreportrow{Hardware \& Policy}{CPU-only (\texttt{CUDA\_VISIBLE\_DEVICES="-1"}, \texttt{0~B} GPU); AMD Ryzen~7 9800X3D (Zen~5 \texttt{AVX-512F+GFNI+VBMI}), MSVC VS~2022 C++20 (\texttt{KERNEL32.dll} only), Windows~11, Python~3.15.2.}
+  \jdreportrow{Formal Proofs}{78 constructive Pure-\texttt{Init} Lean~4.37.0 theorems (\texttt{0}~\texttt{Classical.choice}, \texttt{0}~Mathlib, \texttt{0}~\texttt{sorryAx}, \texttt{0}~\texttt{native\_decide}, \texttt{0}~\texttt{Lean.ofReduceBool}), \texttt{10/10} failing neg.\ controls (\texttt{rc=1}), \texttt{23/23} Z3~5.5.0 checks (\texttt{QF\_LIA}/\texttt{QF\_BV}/\texttt{QF\_FP}).}
+  \jdreportrow{Native Core \& Parity}{\texttt{38,610.04~MiB/s} (\texttt{54,453.9$\times$}) GFNI affine; \texttt{2,753.30~MiB/s} (\texttt{127,044.2$\times$}, \texttt{0} LUTs) CT ZMM AES-128; \texttt{$\approx$46.1~GiB/s} (\texttt{527.9$\times$}) VLA \texttt{maskz}; \texttt{33.394~GFLOPS} (\texttt{7,927.6$\times$}, \texttt{0~ULP}) MLIR GEMM; \texttt{26/26} 4-way parity (\texttt{cf3faf31...4a067683}).}
+  \jdreportrow{Empirical Scope}{\texttt{24/24} XNNPack/SALTyRN + MLIR kernels; \texttt{2,613} \texttt{lattice-simd} intrinsics (\texttt{H6} \texttt{64/64}, \texttt{G24} \texttt{4,096/4,096}) + \texttt{872~B} WASM read-only; \texttt{2/2} FIPS-197 KATs; \texttt{12/12} red-team blocked; \texttt{23/23} \texttt{pytest}.}
+\end{jdreportingcard}
+
+\natavail{Reproducibility and CLI verification}{All six Lean~4.37.0 modules, axiom audits, golden-vector emissions, Z3 checks, C++20/\texttt{AVX-512F+GFNI} native kernels, and three benchmark cohorts reproduce strictly on CPU via sequential \texttt{lake -d lean build}, \texttt{lake -d lean env lean -D warningAsError=true -D warn.sorry=true lean/\allowbreak VerifyAxioms.lean}, \texttt{uv run --no-sync python proofs/\allowbreak symbolic/\allowbreak verify\_\allowbreak simdcert\_\allowbreak z3.py}, \texttt{uv run --no-sync simdcert verify-golden}, \texttt{uv run --no-sync python bench/\allowbreak run\_\allowbreak all\_\allowbreak cohorts.py}, and \texttt{uv run --no-sync pytest -v} (\texttt{23} tests, \texttt{0} \texttt{ruff}/\texttt{ty} diagnostics).}
+
+\natavail{Code, proof, and data availability}{All source code, six Pure-\texttt{Init} Lean~4.37.0 proof modules, 10 failing negative controls, Z3 verification scripts, C++20/\texttt{AVX-512F+GFNI} sources, and sealed \texttt{golden\_vectors.json} + \texttt{phase1\_report.json} receipts are archived at \url{https://github.com/inSeas0n/simdcert-frontier} (Zenodo Version DOI \href{https://doi.org/10.5281/zenodo.25315668}{10.5281/zenodo.25315668}; Concept DOI \href{https://doi.org/10.5281/zenodo.25315667}{10.5281/zenodo.25315667}~\cite{endres2026simdcert}). Code is licensed under MIT, formal proofs and golden vectors under CC0-1.0, and this manuscript under CC-BY-4.0.}
+
+\natavail{Author, AI assistance, and affiliation disclaimer}{Authored by Jordan~D.\ Endres (Independent Researcher, ORCID \href{https://orcid.org/0009-0007-1081-324X}{0009-0007-1081-324X}, \url{https://jordanendres.com}). Built with AI engineering assistance from Gemini~4 Neon~xHigh; all 78 Lean~4.37.0 theorems, 10 failing negative controls, 23 Z3~5.5.0 symbolic checks, C++20/\texttt{AVX-512F+GFNI+VBMI} native kernels, and 4-way differential parity benchmarks were independently machine-verified by the author on CPU. This work is independent research by Jordan~D.\ Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio. Preprints are self-published independent technical reports; all trademarks belong to their respective owners.}
+\end{naturemethods}
+
+{\footnotesize
+\begin{thebibliography}{99}
+\bibitem{chern2026saltyrn}
+K.~Chern, C.~Hong, Y.~S. Shao, and A.~Cheung, ``SALTyRN: An end-to-end tool for verified and optimized Neon-to-RVV kernel translation,'' \emph{arXiv preprint arXiv:2612.01113}, 2026.
+
+\bibitem{mccarthy2026fixsliced}
+E.~McCarthy, ``Verifying RustCrypto's Fixsliced AES-128 in ACL2: An Aeneas backend and an executable MIR semantics,'' \emph{arXiv preprint arXiv:2612.05755}, 2026.
+
+\bibitem{golin2026mlir}
+R.~Golin, J.~Oppermann, F.~Schlimbach, A.~Siemieniuk, and A.~Thangamani, ``Bridging tiled domain-specific languages to CPU matrix accelerator via MLIR nano-kernels,'' \emph{arXiv preprint arXiv:2612.04467}, 2026.
+
+\bibitem{hansen2026translation}
+A.~Bastounis, F.~Circelli, and A.~C. Hansen, ``Navier--Stokes lost in translation: Why Lean verification of AI autoformalisation does not guarantee correct natural language proofs,'' \emph{arXiv preprint arXiv:2610.08144}, 2026.
+
+\bibitem{nist2001fips197}
+National Institute of Standards and Technology, ``Advanced Encryption Standard (AES),'' \emph{Federal Information Processing Standards Publication 197 (FIPS PUB 197)}, 2001 (updated 2023).
+
+\bibitem{adomnicai2021fixslicing}
+A.~Adomnicai and T.~Peyrin, ``Fixslicing AES-like ciphers: New bitsliced AES speed records on ARM-Cortex M and RISC-V,'' \emph{IACR Trans.\ Cryptogr.\ Hardw.\ Embed.\ Syst.\ (TCHES)}, vol.~2021, no.~1, pp.~402--425, 2021.
+
+\bibitem{boyar2010new}
+J.~Boyar and R.~Peralta, ``A new combinational logic minimization technique with applications to cryptology,'' in \emph{Proc.\ SEA}, LNCS vol.~6049, Springer, 2010, pp.~178--189.
+
+\bibitem{lattner2021mlir}
+C.~Lattner, M.~Amini, U.~Bondhugula, A.~Cohen, A.~Davis, J.~Pienaar, R.~Riddle, T.~Shpeisman, N.~Vasilache, and O.~Zinenko, ``MLIR: Scaling compiler infrastructure for domain specific computation,'' in \emph{Proc.\ CGO}, IEEE, 2021, pp.~2--14.
+
+\bibitem{ieee754}
+IEEE Computer Society, ``IEEE Standard for Floating-Point Arithmetic,'' \emph{IEEE Std 754-2019}, 2019.
+
+\bibitem{demoura2021lean4}
+L.~de~Moura and S.~Ullrich, ``The Lean~4 theorem prover and programming language,'' in \emph{CADE-28}, LNCS vol.~12699, Springer, 2021, pp.~625--635.
+
+\bibitem{demoura2008z3}
+L.~de~Moura and N.~Bj{\o}rner, ``Z3: An efficient SMT solver,'' in \emph{TACAS}, LNCS vol.~4963, Springer, 2008, pp.~337--340.
+
+\bibitem{endres2026simdcert}
+J.~D. Endres, ``SIMDCert (\texttt{v1.0.0}): Proof-Carrying Cross-ISA SIMD Translation, Zen~5 GFNI / Fixsliced Crypto MIR \& MLIR CPU Nano-Kernel Certifier,'' Zenodo, Dec.\ 2026, doi:10.5281/zenodo.25315668.
+\end{thebibliography}
+}
+
+\balance
+\end{document}

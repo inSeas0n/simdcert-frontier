@@ -10,6 +10,8 @@
 > **[@inSeas0n Research Constellation](https://github.com/inSeas0n)** · [Pillar II · Silicon & ML](https://jordanendres.com/systems) · `SIMD, CUDA & Search` · Related: [`lattice-simd`](https://github.com/inSeas0n/lattice-simd) · [`kernelguard-frontier`](https://github.com/inSeas0n/kernelguard-frontier) · [`codeccert-frontier`](https://github.com/inSeas0n/codeccert-frontier) · [Agent Index](llms.txt) · [Full Catalog](https://github.com/inSeas0n/inSeas0n/blob/main/docs/CATALOG.md)
 <!-- fleet:constellation:end -->
 
+> **Preprint (7 pp, CC-BY-4.0):** [Monograph & BibTeX](https://jordanendres.com/papers/simdcert-frontier) · [Preprint PDF](https://jordanendres.com/papers/simdcert-frontier.pdf) · TeX in [`paper/`](paper/main.tex)
+
 # SIMDCert (`v1.0.0`)
 
 **Proof-Carrying Cross-ISA SIMD Translation, Zen 5 GFNI / Fixsliced Crypto MIR & MLIR CPU Nano-Kernel Certifier**
